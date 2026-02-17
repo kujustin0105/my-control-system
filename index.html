@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>祥和園管理端</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #0f172a; touch-action: manipulation; }
+        .reset-active { transition: width 3s linear; width: 100% !important; }
+        /* 讓點擊按鈕更有感 */
+        .btn-active:active { transform: scale(0.9); transition: 0.1s; }
+    </style>
+</head>
+<body class="p-4 text-white">
+    <div class="max-w-2xl mx-auto">
+        <header class="flex justify-between items-center mb-6">
+            <div>
+                <h1 class="text-2xl font-black text-slate-200">祥和園·控制台</h1>
+                <div id="status-bar" class="text-[10px] text-emerald-400 font-bold">● 系統同步中...</div>
+            </div>
+            <div id="clock" class="text-sm font-mono text-slate-400">00:00:00</div>
+        </header>
+
+        <div class="mb-8">
+            <h2 class="text-xs font-bold text-slate-500 mb-2 uppercase tracking-widest">目前正在請號</h2>
+            <div class="bg-gradient-to-br from-blue-600 to-blue-900 p-6 rounded-[2.5rem] shadow-2xl border-b-4 border-blue-950">
+                <div class="flex justify-between items-start">
+                    <div class="flex-1">
+                        <div id="now-num" class="text-7xl font-black italic tracking-tighter">--</div>
+                        <div id="now-name" class="text-2xl font-bold mt-2 truncate">連線中...</div>
+                        <div class="mt-3 inline-flex items-center px-4 py-1 bg-yellow-400 text-blue-900 rounded-full font-black text-lg">
+                            <span class="mr-1">用餐人數:</span>
+                            <span id="now-count">--</span>
+                        </div>
+                    </div>
+                    <div class="flex flex-col gap-3">
+                        <button onclick="control('next')" class="btn-active bg-white text-blue-800 h-20 w-20 rounded-3xl font-black text-3xl shadow-xl flex items-center justify-center">❯</button>
+                        <button onclick="control('prev')" class="btn-active bg-blue-400/20 text-white h-12 w-20 rounded-2xl font-bold flex items-center justify-center border border-white/20">❮</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mb-32">
+            <h2 class="text-xs font-bold text-slate-500 mb-3 uppercase tracking-widest">完整候位名單 (點擊號碼叫號)</h2>
+            <div id="admin-list" class="flex flex-col gap-3">
+                </div>
+        </div>
+    </div>
+
+    <div class="fixed bottom-0 left-0 w-full p-4 bg-slate-900/90 backdrop-blur-md border-t border-slate-800">
+        <div class="max-w-2xl mx-auto">
+            <div id="reset-trigger" class="h-14 bg-slate-800 rounded-2xl relative overflow-hidden border border-slate-700">
+                <div id="reset-bar" class="h-full w-0 bg-red-600"></div>
+                <p class="absolute inset-0 flex items-center justify-center text-xs font-bold text-slate-400 tracking-widest pointer-events-none">長按 3 秒重置今日所有資料</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 這裡填入你的 GAS 網址 ---
+        const GAS_URL = 'https://script.google.com/macros/s/AKfycbwInxwtJbDkPd9YlFLxgA3K72BU6lQthHYUrIHTEUWVHw27QoZxCbWKNK7EkqyS5kNT/exec';
+
+        async function loadData() {
+            try {
+                const res = await fetch(`${GAS_URL}?t=${new Date().getTime()}`);
+                const data = await res.json();
+                
+                // 更新上方資訊
+                document.getElementById('now-num').innerText = data.current;
+                document.getElementById('now-name').innerText = data.name;
+                document.getElementById('now-count').innerText = data.count + " 人";
+                document.getElementById('status-bar').innerText = "● 雲端同步正常";
+                document.getElementById('status-bar').className = "text-[10px] text-emerald-400 font-bold";
+
+                // 渲染名單
+                const listEl = document.getElementById('admin-list');
+                listEl.innerHTML = data.fullQueue.map(g => {
+                    const isCurrent = g.num == data.current;
+                    const isCalled = g.isPassed; 
+                    
+                    let cardClass = isCurrent ? 'bg-blue-600/20 border-blue-500 ring-2 ring-blue-500/50' : 
+                                    isCalled ? 'bg-slate-800/40 border-slate-800 opacity-50' : 
+                                    'bg-slate-800 border-emerald-500/50';
+                    
+                    return `
+                        <div onclick="call(${g.num}, '${g.name}')" 
+                             class="p-4 rounded-3xl flex justify-between items-center border-2 transition-all active:scale-95 ${cardClass}">
+                            <div class="flex items-center gap-4">
+                                <div class="w-12 h-12 rounded-2xl bg-slate-700 flex items-center justify-center text-2xl font-black ${isCalled ? 'text-slate-500' : 'text-emerald-400'}">
+                                    ${g.num}
+                                </div>
+                                <div>
+                                    <div class="text-xl font-bold ${isCalled && !isCurrent ? 'line-through text-slate-600' : 'text-white'}">${g.name}</div>
+                                    <div class="text-sm font-bold text-yellow-500">用餐人數：${g.count} 人</div>
+                                </div>
+                            </div>
+                            <div class="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-lg ${isCurrent ? 'bg-blue-500' : isCalled ? 'bg-slate-700' : 'bg-emerald-600'}">
+                                ${isCurrent ? '叫號中' : isCalled ? '再叫一次' : '現在叫號'}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (e) {
+                document.getElementById('status-bar').innerText = "● 連線失敗 (請檢查網路)";
+                document.getElementById('status-bar').className = "text-[10px] text-red-400 font-bold";
+            }
+        }
+
+        // 上下號按鈕邏輯
+        async function control(action) {
+            try {
+                // 發送請求給 GAS
+                await fetch(`${GAS_URL}?action=${action}`, { method: 'POST', mode: 'no-cors' });
+                // 為了讓老闆感覺「按鈕有反應」，手動先跳號
+                const numEl = document.getElementById('now-num');
+                let cur = parseInt(numEl.innerText) || 0;
+                if (action === 'next') numEl.innerText = cur + 1;
+                if (action === 'prev' && cur > 0) numEl.innerText = cur - 1;
+                // 稍後重新抓取後端正確姓名資料
+                setTimeout(loadData, 500);
+            } catch(e) {}
+        }
+
+        async function call(n, name) {
+            if (confirm(`確認叫號 ${n} 號 ${name}？`)) {
+                await fetch(`${GAS_URL}?action=callSpecific&target=${n}`, { method: 'POST', mode: 'no-cors' });
+                loadData();
+            }
+        }
+
+        // --- 重置邏輯 ---
+        let resetTimer;
+        const trigger = document.getElementById('reset-trigger');
+        const bar = document.getElementById('reset-bar');
+        
+        trigger.addEventListener('touchstart', startReset);
+        trigger.addEventListener('mousedown', startReset);
+        trigger.addEventListener('touchend', endReset);
+        trigger.addEventListener('mouseup', endReset);
+        trigger.addEventListener('mouseleave', endReset);
+
+        function startReset(e) {
+            bar.classList.add('reset-active');
+            resetTimer = setTimeout(async () => {
+                if (confirm("確定重置所有排隊名單？")) {
+                    await fetch(`${GAS_URL}?action=reset`, { method: 'POST', mode: 'no-cors' });
+                    location.reload();
+                }
+            }, 3000);
+        }
+        function endReset() {
+            clearTimeout(resetTimer);
+            bar.classList.remove('reset-active');
+        }
+
+        function updateClock() {
+            document.getElementById('clock').innerText = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+        }
+        setInterval(updateClock, 1000);
+        setInterval(loadData, 5000);
+        loadData();
+    </script>
+</body>
+</html>
